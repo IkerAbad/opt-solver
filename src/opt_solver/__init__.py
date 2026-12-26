@@ -18,4 +18,4 @@ __all__ = [
     "solve_qp_projected_gradient",
 ]
 
-__version__ = "0.1.0"
+__version__ = "0.1.1"
