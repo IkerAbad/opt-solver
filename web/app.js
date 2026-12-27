@@ -20,9 +20,8 @@ let ready = false;
 let animateNext = true;
 let animation = 0;
 
-const pageUrl = new URL(window.location);
-const pyodide = pageUrl.searchParams.get("pyodide");
-const worker = new Worker(`./worker.js${pyodide ? `?pyodide=${encodeURIComponent(pyodide)}` : ""}`, { type: "module" });
+const local = new URLSearchParams(window.location.search).has("local");
+const worker = new Worker(`./worker.js${local ? "?local" : ""}`, { type: "module" });
 
 // y grows upwards in the problem and downwards on the screen.
 const flip = ([x, y]) => [x, VIEW - y];

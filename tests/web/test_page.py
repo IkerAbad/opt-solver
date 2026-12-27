@@ -47,7 +47,7 @@ class PageTest(unittest.TestCase):
         base = f"http://127.0.0.1:{cls.server.server_address[1]}/"
         cls.url = base
         if "PYODIDE_DIR" in os.environ:
-            cls.url += f"?pyodide={base}pyodide/"
+            cls.url += "?local"
         cls.playwright = sync_playwright().start()
         cls.browser = cls.playwright.chromium.launch()
         cls.errors: list[str] = []
@@ -80,7 +80,7 @@ class PageTest(unittest.TestCase):
                 const worker = new Worker("./worker.js" + query, { type: "module" });
                 worker.onmessage = ({ data }) => data.type === "ready" && resolve(worker);
             })""",
-            [f"?pyodide={self.url.split('pyodide=')[1]}" if "pyodide=" in self.url else ""],
+            ["?local" if self.url.endswith("?local") else ""],
         )
         presets = self.page.evaluate("import('./presets.js').then((module) => module.PRESETS)")
         self.assertGreaterEqual(len(presets), 5)
@@ -107,6 +107,16 @@ class PageTest(unittest.TestCase):
                         for got, want in zip(browser[method]["path"], native[method]["path"], strict=True):
                             self.assertAlmostEqual(got[0], want[0], places=6)
                             self.assertAlmostEqual(got[1], want[1], places=6)
+
+    def test_the_url_cannot_load_foreign_code(self) -> None:
+        requests: list[str] = []
+        page = self.browser.new_page()
+        page.context.route("https://cdn.jsdelivr.net/**", lambda route: route.abort())
+        page.context.on("request", lambda request: requests.append(request.url))
+        with page.context.expect_event("request", lambda request: "pyodide.mjs" in request.url):
+            page.goto(self.url.split("?")[0] + "?pyodide=https://example.com/")
+        page.close()
+        self.assertFalse([url for url in requests if url.startswith("https://example.com")])
 
     def test_both_methods_agree(self) -> None:
         self.choose("Four constraints", "Optimal")

@@ -1,7 +1,8 @@
 const PYODIDE = "https://cdn.jsdelivr.net/pyodide/v314.0.8/full/";
 
-// The tests serve Pyodide from another place with ?pyodide=.
-const base = new URL(self.location).searchParams.get("pyodide") || PYODIDE;
+// With ?local the tests can run without the CDN. Pyodide then comes from this site.
+const local = new URL(self.location).searchParams.has("local");
+const base = local ? new URL("/pyodide/", self.location).href : PYODIDE;
 
 async function start() {
   const { loadPyodide } = await import(`${base}pyodide.mjs`);
