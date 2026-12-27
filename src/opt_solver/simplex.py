@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 
 import numpy as np
@@ -25,10 +26,24 @@ def solve_lp_simplex(
     *,
     tol: float = 1e-9,
     max_iter: int = 10000,
+    store_history: bool = False,
 ) -> Solution:
-    """Solve a linear program with the two-phase primal simplex method."""
+    """Solve a linear program with the two-phase primal simplex method.
+
+    ``store_history`` records every basic solution in ``path``, in the original
+    variables, and its phase and objective in ``history``.  During phase I the
+    points can violate the constraints that still have an artificial variable.
+    """
     std = to_standard_form(problem)
-    result = two_phase_simplex(std.c, std.A, std.b, tol=tol, max_iter=max_iter)
+    record: list[tuple[int, FloatArray]] | None = [] if store_history else None
+    result = two_phase_simplex(
+        std.c, std.A, std.b, tol=tol, max_iter=max_iter, record=record
+    )
+    path = [std.recover(x) for _, x in record or []]
+    history = [
+        {"iteration": float(i), "phase": float(phase), "objective": std.objective(x)}
+        for i, (phase, x) in enumerate(record or [])
+    ]
 
     if result.status != "optimal":
         return Solution(
@@ -37,6 +52,8 @@ def solve_lp_simplex(
             status=result.status,
             iterations=result.iterations,
             message=result.message,
+            history=history,
+            path=path,
         )
 
     return Solution(
@@ -45,6 +62,8 @@ def solve_lp_simplex(
         status="optimal",
         iterations=result.iterations,
         message=result.message,
+        history=history,
+        path=path,
     )
 
 
@@ -55,13 +74,15 @@ def two_phase_simplex(
     *,
     tol: float = 1e-9,
     max_iter: int = 10000,
+    record: list[tuple[int, FloatArray]] | None = None,
 ) -> SimplexResult:
     """Solve ``min c @ x`` s.t. ``A @ x = b``, ``x >= 0``.
 
     The input is copied and normalized so that ``b >= 0``.  Phase I minimizes
     the sum of artificial variables.  If its optimal value is positive the
     original system is infeasible.  Phase II optimizes the real objective from
-    the feasible basis produced by phase I.
+    the feasible basis produced by phase I.  If ``record`` is a list, the phase
+    and the first ``n`` entries of every basic solution are appended to it.
     """
     c = np.asarray(c, dtype=np.float64)
     A = np.asarray(A, dtype=np.float64).copy()
@@ -102,7 +123,9 @@ def two_phase_simplex(
     A1 = np.hstack([A, np.eye(m, dtype=np.float64)])
     c1 = np.concatenate([np.zeros(n, dtype=np.float64), np.ones(m, dtype=np.float64)])
     basis1 = list(range(n, n + m))
-    tab, basis, status1, iterations1 = _simplex_tableau(A1, b, c1, basis1, tol, max_iter)
+    tab, basis, status1, iterations1 = _simplex_tableau(
+        A1, b, c1, basis1, tol, max_iter, _recorder(record, 1, n)
+    )
 
     if status1 == "unbounded":
         return SimplexResult(
@@ -183,7 +206,7 @@ def two_phase_simplex(
     b2 = b[rows_to_keep]
     remaining_iter = max(1, max_iter - iterations1)
     tab2, basis2, status2, iterations2 = _simplex_tableau(
-        A2, b2, c, initial_basis, tol, remaining_iter
+        A2, b2, c, initial_basis, tol, remaining_iter, _recorder(record, 2, n)
     )
 
     x = np.zeros(n, dtype=np.float64)
@@ -209,6 +232,20 @@ def two_phase_simplex(
         basis=basis2,
         message="Optimal solution found.",
     )
+
+
+def _recorder(
+    record: list[tuple[int, FloatArray]] | None, phase: int, n: int
+) -> Callable[[FloatArray, list[int]], None] | None:
+    if record is None:
+        return None
+
+    def save(tab: FloatArray, basis: list[int]) -> None:
+        x = np.zeros(tab.shape[1] - 1, dtype=np.float64)
+        x[basis] = tab[: len(basis), -1]
+        record.append((phase, x[:n]))
+
+    return save
 
 
 def _build_tableau(
@@ -260,6 +297,7 @@ def _simplex_tableau(
     basis: list[int],
     tol: float,
     max_iter: int,
+    save: Callable[[FloatArray, list[int]], None] | None = None,
 ) -> tuple[FloatArray, list[int], Status, int]:
     """Run the primal simplex method on an equality-form problem."""
     m, n = A.shape
@@ -274,6 +312,8 @@ def _simplex_tableau(
         return tab, basis, "optimal", 0
 
     tab = _build_tableau(A, b, c, basis)
+    if save is not None:
+        save(tab, basis)
     for iteration in range(max_iter):
         nonbasic = np.ones(n, dtype=bool)
         nonbasic[basis] = False
@@ -302,5 +342,7 @@ def _simplex_tableau(
         # Refactor periodically to stop numerical drift in the dense tableau.
         if (iteration + 1) % 50 == 0:
             tab = _build_tableau(A, b, c, basis)
+        if save is not None:
+            save(tab, basis)
 
     return tab, basis, "max_iterations", max_iter
