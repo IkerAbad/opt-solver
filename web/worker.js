@@ -1,0 +1,28 @@
+const PYODIDE = "https://cdn.jsdelivr.net/pyodide/v314.0.8/full/";
+
+// The tests serve Pyodide from another place with ?pyodide=.
+const base = new URL(self.location).searchParams.get("pyodide") || PYODIDE;
+
+async function start() {
+  const { loadPyodide } = await import(`${base}pyodide.mjs`);
+  const pyodide = await loadPyodide({ indexURL: base });
+  await pyodide.loadPackage("numpy");
+  const response = await fetch("./opt_solver.zip");
+  if (!response.ok) throw new Error("could not load opt_solver");
+  pyodide.unpackArchive(await response.arrayBuffer(), "zip");
+  const solve = pyodide.pyimport("solve").solve;
+  self.postMessage({ type: "ready" });
+  return solve;
+}
+
+const ready = start();
+ready.catch((error) => self.postMessage({ type: "failed", message: String(error?.message || error) }));
+
+self.onmessage = async ({ data }) => {
+  try {
+    const solve = await ready;
+    self.postMessage({ type: "solved", id: data.id, result: JSON.parse(solve(JSON.stringify(data.problem))) });
+  } catch (error) {
+    self.postMessage({ type: "error", id: data.id, message: String(error?.message || error) });
+  }
+};
