@@ -37,6 +37,8 @@ opt_solver = ["data/classic/*.mps", "data/classic/*.lp", "data/classic/*.md"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-ra"
+# The page tests need a browser and run in pages.yml.
+norecursedirs = ["web"]
 markers = [
     "slow: benchmarks that take more than a few seconds",
 ]

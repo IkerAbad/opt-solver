@@ -7,6 +7,8 @@
 
 Linear and convex quadratic optimization from scratch, with two methods per problem and an honest comparison against HiGHS.
 
+**[Try it in the browser](https://ikerabad.github.io/opt-solver/)**: drag the constraints of a problem and watch both LP methods reach the same corner by different paths.
+
 - **Linear programming:** two-phase primal simplex with Bland's anti-cycling rule, and Mehrotra's predictor-corrector interior-point method with primal and dual phase I classification.
 - **Convex quadratic programming:** primal active-set method for general linear constraints, and accelerated projected gradient for box constraints.
 - **Input:** MPS and CPLEX LP readers.
@@ -98,6 +100,19 @@ problem = afiro()
 solution = solve_lp_simplex(problem)
 print(solution.objective, solution.x)
 ```
+
+Both LP solvers accept `store_history=True`. The solution then carries the iterates in `path`, in the original variables, and one entry per iterate in `history`.
+
+## Browser demo
+
+The [demo](https://ikerabad.github.io/opt-solver/) runs this package in the browser with [Pyodide](https://pyodide.org), so the page and the library share the same solver code. It only covers linear programs with two variables.
+
+```bash
+python scripts/build_web.py
+python -m http.server -d build/web
+```
+
+`tests/web/test_page.py` opens the page with Playwright. It solves the examples with several objectives in the browser and in the local Python, and requires the same status, the same number of iterations and the same path to six decimals.
 
 ## Methods
 
@@ -230,7 +245,7 @@ python scripts/run_benchmark.py --quick
 python scripts/make_plots.py
 ```
 
-The test suite contains 64 tests. `tests/test_acceptance.py` checks the `1e-8` objective criterion on the shipped set of classic and generated problems. `tests/test_infeasible_unbounded.py` checks that infeasible and unbounded instances are classified correctly by both the simplex and the interior-point solver. `tests/test_ipm_classification.py` covers degenerate optima, redundant rows and the comparison with simplex and HiGHS; the detailed table is in [`docs/classification.md`](https://github.com/IkerAbad/opt-solver/blob/main/docs/classification.md).
+The test suite contains 69 tests. `tests/test_acceptance.py` checks the `1e-8` objective criterion on the shipped set of classic and generated problems. `tests/test_infeasible_unbounded.py` checks that infeasible and unbounded instances are classified correctly by both the simplex and the interior-point solver. `tests/test_ipm_classification.py` covers degenerate optima, redundant rows and the comparison with simplex and HiGHS; the detailed table is in [`docs/classification.md`](https://github.com/IkerAbad/opt-solver/blob/main/docs/classification.md).
 
 The CI workflow runs lint, type checking and the full test suite. A second job runs the quick benchmark and uploads the CSV and Markdown results as artifacts.
 
@@ -247,7 +262,9 @@ src/opt_solver/
   benchmark.py        HiGHS wrapper and benchmark helpers
   data/classic/       Beale, Klee-Minty, AFIRO and a small MPS example
 tests/                pytest suite
-scripts/              benchmark and figure scripts
+tests/web/            Playwright tests of the browser demo
+web/                  browser demo
+scripts/              benchmark, figure and demo build scripts
 docs/figures/         generated figures
 docs/classification.md  phase I algorithm and comparison table
 results/              benchmark outputs
@@ -257,7 +274,7 @@ results/              benchmark outputs
 
 - No integer, binary or semi-continuous variables. The parsers reject them instead of silently relaxing them.
 - No non-convex QP. `QPProblem` checks that `Q` is positive semidefinite.
-- No GUI.
+- The browser demo only handles linear programs with two variables.
 - Dense linear algebra only. The code does not use sparse matrices or sparse factorizations.
 - The phase I classifier is numerical, uses a `1e-8` tolerance and does not return Farkas certificates. If a phase I interior-point solve fails to converge, the solver returns `numerical_error` instead of guessing. Near-infeasible instances within the tolerance can be misclassified.
 - The raw `mehrotra` helper still assumes a feasible and bounded standard-form problem. The public `solve_lp_ipm` proves both with phase I before calling it.

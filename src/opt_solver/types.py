@@ -135,6 +135,7 @@ class Solution:
     dual: FloatArray | None = None
     slack: FloatArray | None = None
     history: list[dict[str, float]] = field(default_factory=list)
+    path: list[FloatArray] = field(default_factory=list)
 
     def __post_init__(self) -> None:
         self.x = np.asarray(self.x, dtype=np.float64)

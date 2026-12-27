@@ -3,6 +3,14 @@
 All notable changes to this project are documented in this file. The format
 follows Keep a Changelog and the project uses semantic versioning.
 
+## [Unreleased]
+
+### Added
+
+- `store_history` in `solve_lp_simplex` and `Solution.path` with the iterates of
+  both LP methods in the original variables.
+- Browser demo that draws both paths on a problem with two variables.
+
 ## [0.1.1] - 2026-11-25
 
 ### Changed

@@ -22,6 +22,7 @@ class IPMResult:
     iterations: int
     message: str = ""
     history: list[dict[str, float]] = field(default_factory=list)
+    path: list[FloatArray] = field(default_factory=list)
 
 
 @dataclass
@@ -56,7 +57,10 @@ def solve_lp_ipm(
     predictor-corrector is run only when both phase I problems are feasible.
 
     ``max_iter`` is the limit for each interior-point call, so the total number
-    of iterations can be larger.  ``store_history`` records the main phase only.
+    of iterations can be larger.  ``store_history`` records the main phase only: the
+    residuals in ``history`` and the iterates, in the original variables, in
+    ``path``.  The method starts from an infeasible point, so the first iterates
+    can violate the constraints.
     """
     std = to_standard_form(problem)
     classification = _classify_standard_lp(
@@ -102,6 +106,7 @@ def solve_lp_ipm(
     )
     total_iterations = classification.iterations + result.iterations
     message = f"{classification.message} {result.message}"
+    path = [std.recover(x) for x in result.path]
 
     if result.status != "optimal":
         return Solution(
@@ -111,6 +116,7 @@ def solve_lp_ipm(
             iterations=total_iterations,
             message=message,
             history=result.history,
+            path=path,
         )
 
     return Solution(
@@ -120,6 +126,7 @@ def solve_lp_ipm(
         iterations=total_iterations,
         message=message,
         history=result.history,
+        path=path,
     )
 
 
@@ -202,6 +209,7 @@ def mehrotra(
         x = np.ones(n, dtype=np.float64)
     x = x + max(0.0, -float(np.min(x))) + 1.0
     history: list[dict[str, float]] = []
+    path: list[FloatArray] = []
 
     for iteration in range(max_iter):
         r_b = A @ x - b
@@ -211,6 +219,7 @@ def mehrotra(
         dual_residual = float(np.linalg.norm(r_c, ord=np.inf))
 
         if store_history:
+            path.append(x.copy())
             history.append(
                 {
                     "iteration": float(iteration),
@@ -229,6 +238,7 @@ def mehrotra(
                 iterations=iteration,
                 message="KKT residuals and complementarity are below tolerance.",
                 history=history,
+                path=path,
             )
 
         if not np.all(np.isfinite(x)) or not np.all(np.isfinite(s)):
@@ -239,6 +249,7 @@ def mehrotra(
                 iterations=iteration,
                 message="Iterates became non-finite.",
                 history=history,
+                path=path,
             )
 
         D = x / s
@@ -282,6 +293,7 @@ def mehrotra(
         iterations=max_iter,
         message="Reached the iteration limit without meeting the KKT tolerance.",
         history=history,
+        path=path,
     )
 
 
